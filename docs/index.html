@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PV Decision Certificate | Incomplete Telemetry</title>
+<style>
+:root{color-scheme:light;--ink:#162b35;--muted:#51636e;--line:#d9e3e8;--brand:#17665e;--paper:#fff;--bg:#f3f7f8}
+*{box-sizing:border-box}body{margin:0;font:16px/1.55 system-ui,sans-serif;background:var(--bg);color:var(--ink)}header{background:#123d43;color:white;padding:38px 24px}header>div,main,footer{max-width:1040px;margin:auto}h1{font-size:clamp(24px,4vw,36px);line-height:1.18;margin:0 0 12px}h2{font-size:20px;margin:0 0 10px}p{margin:8px 0}header p{color:#d8ecea}main{padding:24px;display:grid;gap:18px}section{background:var(--paper);padding:22px;border:1px solid var(--line);border-radius:12px}.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}label{display:block;font-weight:600;margin:12px 0 5px}input,textarea{width:100%;padding:11px;border:1px solid #aebfc6;border-radius:7px;font:inherit;background:white;color:var(--ink)}textarea{min-height:90px;resize:vertical}button{border:1px solid var(--brand);border-radius:7px;background:white;color:var(--brand);padding:9px 13px;font:600 14px system-ui;cursor:pointer}button:hover{background:#edf6f3}button.primary{background:var(--brand);color:white}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #d1a84e;outline-offset:2px}.buttons{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}.metric{border-top:1px solid var(--line);padding-top:10px}.value{font-size:25px;font-weight:700}.status{font-size:23px;font-weight:700;color:var(--brand)}.note,small{color:var(--muted)}.error{color:#9b2925}.steps{display:grid;gap:8px}.step{padding:10px;border-left:3px solid #aabdc1;background:#f7fafb}.step b{display:block}code{font-family:ui-monospace,monospace}footer{padding:0 24px 24px;color:var(--muted);font-size:14px}a{color:var(--brand)}@media(max-width:730px){.cols{grid-template-columns:1fr}main{padding:14px}section{padding:16px}}
+</style></head>
+<body><header><div><p>Research demonstration • Path B</p><h1>Mathematical decision certification for PV inverter monitoring</h1><p>Find out whether incomplete peer measurements support an invariant relative-power decision.</p></div></header>
+<main>
+<section><h2>Interactive example</h2><p>Start with the five-member witness from the manuscript. One measured target has normalized output 0.5; four peers are represented by 0.5 and three unknown readings. Reveal two same-clock values of 1 to resolve the certificate.</p><div class="buttons"><button id="initial">1. Initial state</button><button id="read1">2. First valid reply</button><button id="read2">3. Second valid reply</button><button id="failed">Failed reply (no change)</button></div></section>
+<div class="cols"><section><h2>Snapshot inputs</h2><label for="target">Normalized target power</label><input id="target" value="0.5" inputmode="decimal"><label for="peers">Peer readings (exclude target)</label><textarea id="peers" spellcheck="false">0.5, ?, ?, ?</textarea><small>Separate values by commas or spaces. Use ? for a missing reading. Values are finite, nonnegative, normalized, and from one immutable snapshot. Input precision: six decimal places.</small><div class="buttons"><button class="primary" id="calculate">Calculate certificate</button></div><p id="error" class="error" role="alert"></p><p class="note">Fixed activity floor a = 0.1; low-output ratio r = 0.95. These illustrative settings are not universal site thresholds.</p></section>
+<section aria-live="polite"><h2>Certified decision</h2><div id="status" class="status">Unresolved</div><div class="metrics"><div class="metric"><small>Lower peer median L</small><div class="value" id="lower">0</div></div><div class="metric"><small>Upper peer median U</small><div class="value" id="upper">∞</div></div><div class="metric"><small>Class at L</small><div id="lc">Inactive</div></div><div class="metric"><small>Class at U</small><div id="uc">Active-low</div></div></div><p id="explain"></p><p id="missing" class="note"></p><p class="note">Zero and infinity are endpoint bounds, never substituted observations.</p></section></div>
+<section><h2>How the certificate works</h2><div class="steps"><div class="step"><b>1. Bound the leave-one-out median</b>Put zero at unknown peer positions to compute L, and +∞ to compute U. For an even number of peers use the mean of the middle two ranks.</div><div class="step"><b>2. Apply the ordered classes</b>Inactive if q &lt; 0.1. Otherwise active-not-low if x ≥ 0.95q; active-low if x &lt; 0.95q. Equality belongs to active-not-low.</div><div class="step"><b>3. Certify only agreement</b>Issue a certificate exactly when the endpoint classes agree. A missing target is not certified. A valid compatible reading restricts the completion set; a failed reply supplies no information.</div></div><p class="note">This demo implements the manuscript's sharp measured-target certificate only, not its complete alerting, shared-budget scheduling, FIFO, or TCP pipeline. The examples are synthetic, not field fault labels. It runs locally in your browser and sends no inputs to a server.</p></section>
+<section><h2>Research materials</h2><p><a href="https://github.com/shaikhamalkawi-ux/pv-inverter-decision-certification">GitHub repository</a> — demonstration source and reference implementation. Full research evidence and data release remain subject to author and source-rights clearance. This is not a plant controller or a guarantee of field performance.</p></section>
+</main><footer>Companion demonstrator for the author-review manuscript • No physical fault diagnosis or deadline guarantee.</footer>
+<script>
+
+const SCALE=1000000n, FLOOR=100000n;
+function parseValue(s){
+  s=String(s).trim();
+  if(s===""||s==="?"||s==="-")return null;
+  if(!/^(?:[0-9]{1,7}(?:\.[0-9]{0,6})?|\.[0-9]{1,6})$/.test(s))throw Error("Use a nonnegative decimal (up to six fractional digits), or ? for unknown.");
+  let [a,b=""]=s.split(".");
+  const v=BigInt(a||"0")*SCALE+BigInt((b+"000000").slice(0,6));
+  if(v>1000000n*SCALE)throw Error("For this interface enter normalized values no greater than 1,000,000.");
+  return v;
+}
+// Median is represented as twice the median in fixed-point units.
+// null means the +infinity upper endpoint, never an observation.
+function median2(peers,upper){
+ const a=peers.map(v=>v===null?(upper?null:0n):v)
+ .sort((x,y)=>x===null?(y===null?0:1):y===null?-1:x<y?-1:x>y?1:0);
+ const n=a.length,m=Math.floor(n/2);
+ if(n%2)return a[m]===null?null:2n*a[m];
+ return a[m-1]===null||a[m]===null?null:a[m-1]+a[m];
+}
+function decision(x,q2){
+ if(q2===null)return 2;
+ if(q2<2n*FLOOR)return 0;
+ return 200n*x>=95n*q2?1:2;
+}
+function certificate(target,peers){
+ if(peers.length<1||peers.length>64)throw Error("Enter 1–64 peers, excluding the target.");
+ if(target===null)return {label:-2,L:null,U:null,lo:null,hi:null};
+ const L=median2(peers,false),U=median2(peers,true);
+ const lo=decision(target,L),hi=decision(target,U);
+ return {label:lo===hi?lo:-1,L,U,lo,hi};
+}
+function formatMedian(q2){
+ if(q2===null)return "∞";
+ const s=(5n*q2).toString().padStart(8,"0");
+ const p=s.slice(0,-7)+"."+s.slice(-7);
+ return p.replace(/\.?0+$/,"")||"0";
+}
+
+const $=id=>document.getElementById(id);
+const names=["Inactive","Active-not-low","Active-low"];
+function run(){
+ $("error").textContent="";
+ try{
+ const x=parseValue($("target").value),raw=$("peers").value.trim();
+ if(!raw)throw Error("Enter at least one peer, using ? if its measurement is missing.");
+ if(/(^|,)\s*,|,\s*$/.test(raw))throw Error("Use ? for a missing peer; do not leave comma-separated entries blank.");
+ const p=raw.split(/[,\s]+/).map(parseValue);
+ const c=certificate(x,p);
+ $("status").textContent=c.label===-2?"Not assessed — target missing":c.label===-1?"Unresolved — more information needed":names[c.label]+" — certified";
+ for(const [id,v] of [["lower",c.L],["upper",c.U]])$(id).textContent=c.label===-2?"—":formatMedian(v);
+ $("lc").textContent=c.lo===null?"—":names[c.lo];$("uc").textContent=c.hi===null?"—":names[c.hi];
+ $("explain").textContent=c.label===-2?"A measured target is required for Path B.":c.label===-1?"Endpoint classes differ. Compatible finite completions can give different decisions; do not interpret this as normal operation.":"Every admissible finite nonnegative completion of the missing peer values gives this class under the fixed rule.";
+ $("missing").textContent=p.filter(v=>v===null).length+" of "+p.length+" peer readings unknown.";
+ }catch(e){$("error").textContent=e.message;$("status").textContent="Input not assessed";for(const id of ["lower","upper","lc","uc"])$(id).textContent="—";$("explain").textContent="";$("missing").textContent="";}
+}
+function example(values){$("target").value="0.5";$("peers").value=values;run()}
+$("initial").onclick=()=>example("0.5, ?, ?, ?");
+$("read1").onclick=()=>example("0.5, 1, ?, ?");
+$("read2").onclick=()=>example("0.5, 1, 1, ?");
+$("failed").onclick=run;$("calculate").onclick=run;run();
+</script></body></html>
