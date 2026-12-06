@@ -1,0 +1,32 @@
+name: HET-1 prospective heterogeneous feeder
+on:
+  push:
+    branches: [research/opendss-heterogeneity-het1]
+    paths: ['simulation/heterogeneity.py']
+permissions:
+  contents: read
+jobs:
+  physical-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install declared dependency
+        run: |
+          mkdir -p pilot-output
+          set -o pipefail
+          python -m pip install opendssdirect.py==0.9.1 numpy==1.26.4 2>&1 | tee pilot-output/installation.log
+          python -m pip freeze > pilot-output/environment.txt
+      - name: Execute frozen design and independent finite-completion replay
+        run: python simulation/heterogeneity.py
+      - name: Upload results even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HET1-physical-feeder
+          path: pilot-output/
+          if-no-files-found: error
+          retention-days: 30
