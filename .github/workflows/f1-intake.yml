@@ -1,0 +1,26 @@
+name: F1 public field evidence source gate
+on:
+  push:
+    branches: [research/field-source-gate-f1]
+    paths: ['field_gate/f1_intake.py']
+permissions:
+  contents: read
+jobs:
+  source-intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Inspect versioned public metadata and bounded SCADA CSV
+        run: python field_gate/f1_intake.py
+      - name: Preserve gate receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: F1-source-gate
+          path: field-gate-output/
+          retention-days: 30
+          if-no-files-found: error
