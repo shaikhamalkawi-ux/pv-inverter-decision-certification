@@ -1,0 +1,26 @@
+name: F4 exact archive path correction
+on:
+  push:
+    branches: [research/field-source-gate-f1]
+    paths: ['field_gate/f4_intake.py']
+permissions:
+  contents: read
+jobs:
+  source-intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify original S0 telemetry and source dictionary
+        run: python field_gate/f4_intake.py
+      - name: Preserve source and receipts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: F4-exact-source
+          path: field-f4-output/
+          retention-days: 30
+          if-no-files-found: error
