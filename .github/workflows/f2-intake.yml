@@ -1,0 +1,26 @@
+name: F2 public field schema and source member verification
+on:
+  push:
+    branches: [research/field-source-gate-f1]
+    paths: ['field_gate/f2_intake.py']
+permissions:
+  contents: read
+jobs:
+  source-intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify source documentation and selected normal-only records
+        run: python field_gate/f2_intake.py
+      - name: Preserve verified public source receipts and selected records
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: F2-source-schema
+          path: field-f2-output/
+          retention-days: 30
+          if-no-files-found: error
