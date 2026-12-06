@@ -1,0 +1,30 @@
+{
+  "status": "PASS",
+  "archive_source_hashes": 60,
+  "source_receipts": 86,
+  "r27_focal_rows": 32,
+  "r28_rows": 72,
+  "r28_clocks": 201606,
+  "r28_slots": 1073835,
+  "fifo_rows": 216,
+  "fifo_losses": {
+    "unguarded": [
+      198,
+      65
+    ],
+    "guarded": [
+      0,
+      0
+    ],
+    "omit": [
+      0,
+      0
+    ]
+  },
+  "tcp_cross_run_losses": [
+    7,
+    9
+  ],
+  "interval_rows": 663,
+  "scope": "saved aggregate checks only"
+}

@@ -1,0 +1,9 @@
+{
+  "status": "PASS",
+  "scope": "synthetic finite checks, not complete field replay",
+  "bounded_alert_checks": 55296,
+  "completion_checks": 1600,
+  "offline_frontier_checks": 16875,
+  "receiver_identity_checks": 4096,
+  "fifo_monotonicity_checks": 5832
+}

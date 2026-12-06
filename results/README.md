@@ -1,0 +1,5 @@
+# Frozen aggregate evidence for the controlled revision
+
+These are exact selected aggregate files from the CR1 verification inputs (R27V1, R28V1, SC7V1, SC7V2 and temporal reconstruction). All carry their original CSV/JSON precision. R27V1 uses eight independently predeclared masks on the same 9069 source. R28V1 uses recovered 7333 cohorts and artificial 9069/2107 layouts. SC7V1 is an exact-work synthetic FIFO model, SC7V2 two controlled local TCP executions, and the intervals are same-source paired calendar-block sensitivity, not independent-site confidence intervals. Original historical masks, TCP traces and bootstrap ordering were not recovered. The controlled replacement is not historical byte replication.
+
+No row-level site telemetry, private response traces or unpublished author declarations are included. Counts must not be pooled across dependent clock-cases as independent tests. Use the tables with the stated cohort, denominator, cap, response regime and policy. Run `python3 reproducibility/verify_aggregates.py` for an independent summary consistency check.

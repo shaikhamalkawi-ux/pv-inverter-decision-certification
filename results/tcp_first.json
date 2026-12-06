@@ -1,0 +1,88 @@
+{
+  "status": "PASS",
+  "qa": {
+    "wire_frame_matches": 6640,
+    "receiver_oracle_cases": 680,
+    "prior_issued_label_occurrences": 154,
+    "probe_ack_and_admission_checks": 100,
+    "probe_sequences": 60,
+    "request_identity_checks": 4108,
+    "immutable_value_checks": 4108,
+    "independent_primary_maps": 576,
+    "independent_final_proposals": 576,
+    "same_run_primary_label_occurrences": 7460,
+    "known_reference_label_occurrences": 18989,
+    "complete_reference_maps": 576,
+    "post_ack_bonus_checks": 4
+  },
+  "receiver_reasons": {
+    "accepted": 640,
+    "no_primary": 4,
+    "not_extension": 8,
+    "duplicate_primary": 4,
+    "sequence": 4,
+    "unknown_run": 4,
+    "invalid_map": 8,
+    "deadline": 8
+  },
+  "totals": {
+    "omit": {
+      "runs": 288,
+      "cap": 2256,
+      "attempts": 2052,
+      "bonus_attempts": 0,
+      "accepted_values": 1426,
+      "native_invalid": 12,
+      "not_admitted_reads": 614,
+      "primary_admitted": 288,
+      "primary_ack": 288,
+      "primary_all": 3164,
+      "primary_low": 190,
+      "final_all": 3164,
+      "final_low": 190,
+      "final_total": 3733,
+      "own_added_all": 0,
+      "own_added_low": 0,
+      "application_frame_bytes_sent": 736160,
+      "application_response_frame_bytes_received": 303270,
+      "primary_admission_sample_max_ms": 91.632925
+    },
+    "deferred": {
+      "runs": 288,
+      "cap": 2256,
+      "attempts": 2056,
+      "bonus_attempts": 4,
+      "accepted_values": 1428,
+      "native_invalid": 12,
+      "not_admitted_reads": 616,
+      "primary_admitted": 288,
+      "primary_ack": 288,
+      "primary_all": 3163,
+      "primary_low": 189,
+      "final_all": 3167,
+      "final_low": 189,
+      "final_total": 3731,
+      "own_added_all": 4,
+      "own_added_low": 0,
+      "application_frame_bytes_sent": 764566,
+      "application_response_frame_bytes_received": 314176,
+      "primary_admission_sample_max_ms": 91.141225
+    }
+  },
+  "cross_run": {
+    "lost": 7,
+    "lost_low": 2,
+    "gained": 5,
+    "gained_low": 0,
+    "known_lost": 2,
+    "known_gained": 5
+  },
+  "pairs_with_loss": 2,
+  "read_complete_frame_latency_ms": {
+    "n": 2918,
+    "min": 1.181027,
+    "median": 4.3625365,
+    "max": 10.242617
+  },
+  "scope": "Actual local loopback TCP with frozen schedules; descriptive timing only, no measured plant bound, no exact historical replay."
+}
