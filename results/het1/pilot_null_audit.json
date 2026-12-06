@@ -1,0 +1,42 @@
+{
+  "scope": "old pilot exact order-sensitivity diagnosis, not AC replay",
+  "by_scenario": {
+    "uniform": {
+      "target_masks": 13824,
+      "cannot_certify_low": 13824,
+      "prefix_bounds_checks": 96768
+    },
+    "moving_shade": {
+      "target_masks": 13824,
+      "cannot_certify_low": 11904,
+      "prefix_bounds_checks": 96768,
+      "already_low": 960,
+      "all_hidden_qualify": 960
+    },
+    "temperature_contrast": {
+      "target_masks": 13824,
+      "cannot_certify_low": 11968,
+      "prefix_bounds_checks": 96768,
+      "already_low": 232,
+      "all_hidden_qualify": 406,
+      "order_sensitive_possible": 1218,
+      "order_sensitive_prefixes": 1624
+    },
+    "commanded_curtailment": {
+      "target_masks": 13824,
+      "cannot_certify_low": 12672,
+      "prefix_bounds_checks": 96768,
+      "already_low": 576,
+      "all_hidden_qualify": 576
+    }
+  },
+  "totals": {
+    "target_masks": 55296,
+    "cannot_certify_low": 50368,
+    "prefix_bounds_checks": 387072,
+    "already_low": 1768,
+    "all_hidden_qualify": 1942,
+    "order_sensitive_possible": 1218,
+    "order_sensitive_prefixes": 1624
+  }
+}

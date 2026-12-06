@@ -1,0 +1,69 @@
+{
+  "status": "PASS",
+  "engine": "DSS C-API Library version 0.14.5 revision 87d85c2622c8281b92255335bc7c09b11191b21d based on OpenDSS SVN 3723 [FPC 3.2.2] (64-bit build) MVMULT INCREMENTAL_Y CONTEXT_API PM 20240329033721; License Status: Open \nDSS-Python version: 0.15.7\nOpenDSSDirect.py version: 0.9.1",
+  "snapshots": 576,
+  "physical_rows": 8352,
+  "mask_cases": 37632,
+  "certificate_checks": 6209280,
+  "identity_checks": 3483471,
+  "paired_prefix_checks": 954432,
+  "coverage_rows": 5536,
+  "paired_rows": 4152,
+  "max_abs_balance_kw": 0.00046603306186199234,
+  "v_min": 0.9884377119784898,
+  "v_max": 1.008361100411716,
+  "voltage_outside_band": 0,
+  "full_class_counts": {
+    "0": 696,
+    "1": 5427,
+    "2": 2229
+  },
+  "by_baseline": {
+    "fixed_id": {
+      "cases": 318144,
+      "all_gain_cases": 24603,
+      "all_tie_cases": 278593,
+      "all_loss_cases": 14948,
+      "low_gain_cases": 31590,
+      "low_tie_cases": 286554,
+      "low_loss_cases": 0,
+      "low_gain_all_loss_cases": 2406,
+      "baseline_known_not_oracle_identities": 31738,
+      "low_gain_cells": 358,
+      "all_gain_cells": 272,
+      "all_loss_cells": 113,
+      "aggregate_cells": 1384
+    },
+    "raw_kw_oracle": {
+      "cases": 318144,
+      "all_gain_cases": 10272,
+      "all_tie_cases": 302258,
+      "all_loss_cases": 5614,
+      "low_gain_cases": 11958,
+      "low_tie_cases": 306186,
+      "low_loss_cases": 0,
+      "low_gain_all_loss_cases": 577,
+      "baseline_known_not_oracle_identities": 10308,
+      "low_gain_cells": 299,
+      "all_gain_cells": 230,
+      "all_loss_cells": 89,
+      "aggregate_cells": 1384
+    },
+    "lagged_complete": {
+      "cases": 318144,
+      "all_gain_cases": 5309,
+      "all_tie_cases": 311035,
+      "all_loss_cases": 1800,
+      "low_gain_cases": 6210,
+      "low_tie_cases": 311934,
+      "low_loss_cases": 0,
+      "low_gain_all_loss_cases": 235,
+      "baseline_known_not_oracle_identities": 3685,
+      "low_gain_cells": 270,
+      "all_gain_cells": 215,
+      "all_loss_cells": 54,
+      "aggregate_cells": 1384
+    }
+  },
+  "no_empirical_admission": true
+}

@@ -1,0 +1,10 @@
+{
+  "status": "PASS",
+  "scope": "Independent direct finite-completion replay from exported AC values, not second AC solution",
+  "aggregate_rows": 5536,
+  "paired_rows": 4152,
+  "mask_cases": 37632,
+  "certificate_checks": 6209280,
+  "identity_checks": 3483471,
+  "paired_prefix_checks": 954432
+}

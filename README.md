@@ -18,3 +18,7 @@ The shortened supplementary PDF retains the core evidence. The [electronic table
 ## PV Decision Lab v2.0
 
 The updated HTML companion uses exact fixed-point arithmetic for admitted decimal inputs, includes a guided same-snapshot example, graphical bounds, per-inverter results, finite ambiguity witnesses, per-outage alert timelines and offline event frontier, matched-attempt read allocation, detailed same-run receiver checks, and local CSV/JSON exports. See [verification and limits](technical/WEB_APP_V2.md) and run `python3 reproducibility/check_web_app.py` (Python + Node.js) to reproduce the independent 9,052-case check of the JavaScript calculation core. The earlier scientific appendix commit remains unchanged. No new empirical result is asserted.
+
+## HET-1 synthetic engineering explorer
+
+[Open the engineering evidence explorer](https://shaikhamalkawi-ux.github.io/pv-inverter-decision-certification/simulation.html). The prospective heterogeneous-feeder test covers six fleet sizes, 576 converged AC snapshots and 37,632 snapshot-mask cases. See [technical results and limits](technical/HET1_ENGINEERING.md), [frozen design](simulation/HET1_DESIGN.md), [solver source](simulation/heterogeneity.py) and the [original complete synthetic result archive](results/het1/HET1_run.zip). This is an independent synthetic extension, not field validation or a live scheduling policy. It leaves the original manuscript evidence and fixed appendix commit intact.
