@@ -61,23 +61,32 @@ try:
     gc,gg=rows(g);ac,aa=rows(a)
     s={"status":"EXACT_PUBLISHER_HASH_MATCH","receipts":[gr,ar],"grid":schema(gc,gg),"inverter":schema(ac,aa)}
     report["sources"]["SCADA_v2"]=s
-    if "timestamp" not in gc or not {"timestamp","inverter_id","ac_power_kw"}<=set(ac):raise ValueError("unrecognized timestamp schema")
-    gt=C.defaultdict(list);at=C.defaultdict(list)
-    for r in gg:gt[r["timestamp"]].append(r)
-    for r in aa:at[r["timestamp"]].append(r)
-    complete={t:sum(num(r["ac_power_kw"]) for r in q) for t,q in at.items() if len(q)==8 and len({r["inverter_id"] for r in q})==8 and all(num(r["ac_power_kw"]) is not None for r in q)}
-    s["timestamp_structure"]={"grid_distinct":len(gt),"inverter_distinct":len(at),"grid_rows_per_timestamp":counts(map(len,gt.values())),"shared_nominal_timestamps":len(gt.keys()&at.keys()),"grid_only":len(gt.keys()-at.keys()),"inverter_only":len(at.keys()-gt.keys()),"complete_inverter_times":len(complete),"complete_with_grid":len(gt.keys()&complete.keys())}
-    energy_cols=[c for c in gc if "export" in c.lower() and "kwh" in c.lower()]
-    s["grid_explicit_export_kwh_columns"]=energy_cols
-    for c in energy_cols:
-        # Only unique single-row time bins may be paired; don't sum duplicates.
-        uniq={t:num(q[0][c]) for t,q in gt.items() if len(q)==1}
-        match=[(complete[t],v) for t,v in uniq.items() if t in complete and v is not None]
-        s["recorded_energy_diagnostic"]={"column":c,"unique_time_finite_pairs":len(match),"negative_export":sum(v<0 for p,v in match),"zero_export":sum(v==0 for p,v in match),"positive_inverter_sum_pairs":sum(p>0 for p,v in match),"ratio_2_times_kwh_over_kw":stat([2*v/p for p,v in match if p>0]),"scope":"Nominal timestamps only; 2*kWh is hypothetical 30-min mean; no verified integration window, independence, net-load boundary, or true power balance"}
-        s["within_time_energy_value_multiplicity"]=counts(len({r[c] for r in q}) for q in gt.values())
-    if "inverter_id" in gc:
-        ka=C.Counter((r["timestamp"],r["inverter_id"]) for r in aa);kg=C.Counter((r["timestamp"],r["inverter_id"]) for r in gg)
-        s["grid_device_key_structure"]={"shared_unique_keys":sum(ka[k]==kg[k]==1 for k in ka.keys()&kg.keys()),"grid_duplicate_keys":sum(v>1 for v in kg.values()),"grid_distinct_devices":len({r["inverter_id"] for r in gg})}
+    # Exact observed headers; no inferred timestamp mapping or time correction.
+    if not {"export_timestamp","inverter_id","energy_kwh"}<=set(gc) or not {"timestamp","inverter_id","ac_power_kw"}<=set(ac):raise ValueError("unrecognized timestamp schema")
+    gt=C.defaultdict(list);at=C.defaultdict(list);ga=C.defaultdict(list);ia=C.defaultdict(list)
+    for r in gg:
+        gt[r["export_timestamp"]].append(r);ga[(r["export_timestamp"],r["inverter_id"])].append(r)
+    for r in aa:
+        at[r["timestamp"]].append(r);ia[(r["timestamp"],r["inverter_id"])].append(r)
+    exact_keys=[k for k in sorted(ga.keys()&ia.keys()) if len(ga[k])==len(ia[k])==1]
+    s["timestamp_structure"]={"grid_distinct":len(gt),"inverter_distinct":len(at),"grid_rows_per_timestamp":counts(map(len,gt.values())),"shared_nominal_timestamps":len(gt.keys()&at.keys()),"grid_only":len(gt.keys()-at.keys()),"inverter_only":len(at.keys()-gt.keys()),"grid_distinct_devices":len({r["inverter_id"] for r in gg}),"shared_unique_keys":len(exact_keys),"grid_duplicate_keys":sum(len(v)>1 for v in ga.values()),"inverter_duplicate_keys":sum(len(v)>1 for v in ia.values()),"grid_only_keys":len(ga.keys()-ia.keys()),"inverter_only_keys":len(ia.keys()-ga.keys())}
+    vals=[(num(ia[k][0]["ac_power_kw"]),num(ga[k][0]["energy_kwh"])) for k in exact_keys]
+    pairs=[(p,e) for p,e in vals if p is not None and e is not None]
+    s["per_device_numeric_support"]={"finite_pairs":len(pairs),"missing_inverter_with_finite_grid_energy":sum(p is None and e is not None for p,e in vals),"positive_energy_when_inverter_missing":sum(p is None and e is not None and e>0 for p,e in vals),"zero_energy_when_inverter_missing":sum(p is None and e==0 for p,e in vals),"negative_export":sum(e<0 for p,e in pairs),"zero_inverter":sum(p==0 for p,e in pairs),"zero_inverter_positive_energy":sum(p==0 and e>0 for p,e in pairs),"zero_inverter_zero_energy":sum(p==0 and e==0 for p,e in pairs)}
+    def diag(v):
+        return {"n":len(v),"within_0_01_kw":sum(abs(2*e-p)<=.01 for p,e in v),"exact_float_equality":sum(2*e==p for p,e in v),"absolute_difference_kw":stat([abs(2*e-p) for p,e in v]),"ratio_2e_over_p":stat([2*e/p for p,e in v if p>0]),"relative_abs_difference":stat([abs(2*e-p)/p for p,e in v if p>0])}
+    s["per_device_hypothetical_30min_mean"]={str(t):diag([(p,e) for p,e in pairs if p>t]) for t in [0,1,10]}
+    # Descriptive sum of matching per-inverter-labelled records, NOT independent plant meter.
+    sums=[]
+    for t in sorted(gt.keys()&at.keys()):
+        q,r=at[t],gt[t]
+        if len(q)!=8 or len(r)!=8 or len({x["inverter_id"] for x in q})!=8 or {x["inverter_id"] for x in q}!={x["inverter_id"] for x in r} or len({x["inverter_id"] for x in r})!=8:continue
+        pp=[num(x["ac_power_kw"]) for x in q];ee=[num(x["energy_kwh"]) for x in r]
+        if any(x is None for x in pp+ee):continue
+        sums.append((sum(pp),sum(ee)))
+    s["matched_complete_eight_device_times"]=len(sums)
+    s["sum_hypothetical_30min_mean"]={str(t):diag([(p,e) for p,e in sums if p>t]) for t in [0,1,10]}
+    s["scope"]="Only nominal timestamp + inverter_id correspondence; 2*energy_kwh is hypothetical 30-minute mean; no verified integration window, meter independence, physical power balance, or recoverable truth for missing AC. Do not promote."
 except Exception as e:report["sources"].setdefault("SCADA_v2",{}).update(status="HOLD",error=type(e).__name__,detail=str(e)[:160] if isinstance(e,ValueError) else "retrieval or schema error")
 try:
     files=inv("4zgsckxpdy")
@@ -91,7 +100,7 @@ try:
         r["max_power_nonfinite"]=sum(num(z["max_power"]) is None for z in dd)
         r["max_power_nonpositive"]=sum((num(z["max_power"]) or 0)<=0 for z in dd if num(z["max_power"]) is not None)
     for c in dc:
-        if c.lower() in {"station_id","power_station_id","plant_id"}:
+        if c.lower() in {"station_hash_id"}:
             r["device_counts_per_station"]=counts(C.Counter(x[c] for x in dd).values())
     r["scope"]="Published device inventory; capacity provenance may mix API and imputation; no hard-cap admission"
 except Exception as e:report["sources"].setdefault("SolarMagix_v2",{}).update(status="HOLD",error=type(e).__name__,detail=str(e)[:160] if isinstance(e,ValueError) else "retrieval or schema error")
