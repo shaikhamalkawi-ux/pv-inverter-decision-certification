@@ -2,7 +2,7 @@
 No raw telemetry, identifiers, location records, signed URLs, or credentials in outputs.
 All observational claims remain HOLD for physical/transaction admission.
 """
-import collections as C,csv,hashlib,io,json,math,statistics,urllib.request,urllib.parse
+import collections as C,csv,hashlib,io,json,math,statistics,urllib.request,urllib.parse,urllib.error
 from pathlib import Path
 from datetime import datetime,timezone
 OUT=Path("field-grid-output");OUT.mkdir(exist_ok=True)
@@ -19,15 +19,26 @@ def inv(ds):
     return x
 def read_pinned(files,name,size,sha):
     matches=[x for x in files if x.get("filename",x.get("name"))==name]
+    evidence={"filename":name,"expected_bytes":size,"expected_sha256":sha,"attempts":[]}
+    report.setdefault("pinned_attempts",[]).append(evidence)
     if len(matches)!=1:raise ValueError("exact file identity not unique")
     cd=matches[0].get("content_details",{})
-    if cd.get("sha256_hash")!=sha or int(cd.get("size",-1))!=size:raise ValueError("publisher metadata not pinned identity")
+    evidence["publisher_metadata_matches"]=(cd.get("sha256_hash")==sha and int(cd.get("size",-1))==size)
+    if not evidence["publisher_metadata_matches"]:raise ValueError("publisher metadata not pinned identity")
     u=cd.get("download_url") or matches[0].get("download_url")
     h=urllib.parse.urlparse(u).hostname or ""
     if not(h=="mendeley.com" or h.endswith(".mendeley.com") or h.endswith(".elsevier.com")):raise ValueError("unexpected source host")
-    b=get(u,size)
-    if len(b)!=size or hashlib.sha256(b).hexdigest()!=sha:raise ValueError("publisher bytes mismatch")
-    return b,{"filename":name,"bytes":size,"sha256":sha}
+    for attempt in range(2):
+        try:
+            req=urllib.request.Request(u,headers={"User-Agent":"METER-F2 public academic evidence audit/1.0","Accept":"*/*","Accept-Encoding":"identity"})
+            with urllib.request.urlopen(req,timeout=35) as res:
+                b=res.read(size+1)
+                rec={"attempt":attempt+1,"http_status":res.status,"content_type":res.headers.get("Content-Type"),"content_encoding":res.headers.get("Content-Encoding"),"received_bytes_up_to_cap":len(b),"sha256_received":hashlib.sha256(b).hexdigest(),"match":len(b)==size and hashlib.sha256(b).hexdigest()==sha}
+                evidence["attempts"].append(rec)
+                if rec["match"]:return b,{"filename":name,"bytes":size,"sha256":sha}
+        except urllib.error.HTTPError as e:evidence["attempts"].append({"attempt":attempt+1,"http_status":e.code,"error":"HTTPError"})
+        except Exception as e:evidence["attempts"].append({"attempt":attempt+1,"error":type(e).__name__})
+    raise ValueError("pinned object not acquired: "+name)
 def rows(b):
     d=csv.DictReader(io.StringIO(b.decode("utf-8-sig")))
     data=list(d)
