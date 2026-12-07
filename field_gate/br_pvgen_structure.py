@@ -30,60 +30,98 @@ def dl(name):
         except Exception as e:attempts.append({"attempt":a+1,"error_type":type(e).__name__})
     report["receipts"][name]={"status":"HOLD","attempts":attempts}
     raise ValueError("Pinned retrieval failed: "+name)
-def pick(cols,candidates):
-    norm=lambda c:re.sub(r"[^a-z0-9]","",str(c).lower())
-    matched=[c for c in cols if norm(c) in candidates]
-    return matched[0] if len(matched)==1 else None
+def counts(s):
+    return {str(k):int(v) for k,v in s.value_counts(dropna=False).items()}
+def decision(x,q):
+    return np.where(q<.1,0,np.where(x>=.95*q,1,2))
+def test_cohort(w,scales,n,cohort,i):
+    # Full roster over release: retrospective fixed cohort, not operationally known topology.
+    if (not np.isfinite(scales).all()) or (scales<=0).any():return {"status":"HOLD_SCALE","cohort":cohort,"complete_times":len(w),"results":[]}
+    if not len(w):return {"status":"NO_COMPLETE_TEST","cohort":cohort,"complete_times":0,"results":[]}
+    x=w/scales[None,:];m=n-1;ks=sorted(set([1,m//2,(m+1)//2]));out=[]
+    for k in ks:
+        for orient in [1,-1]:
+            c=np.zeros(12,dtype=np.int64);checks=0
+            for j in range(n):
+                # Cyclic order by sorted source pseudonymous device ID, one deterministic mask per target.
+                peer=[(j+orient*h)%n for h in range(1,n)]
+                v=x[:,peer[k:]];q=np.median(x[:,peer],axis=1);ref=decision(x[:,j],q)
+                lo=np.median(np.column_stack((np.zeros((len(x),k)),v)),axis=1)
+                hi=np.median(np.column_stack((np.full((len(x),k),np.inf),v)),axis=1)
+                a=decision(x[:,j],lo);b=decision(x[:,j],hi);cert=a==b;naive=decision(x[:,j],np.median(v,axis=1))
+                wrong=cert&(a!=ref);nw=naive!=ref
+                assert not wrong.any() and not (nw&cert).any()
+                c+=np.array([len(x),cert.sum(),wrong.sum(),nw.sum(),(nw&~cert).sum(),*((ref==q0).sum() for q0 in range(3)),*((cert&(ref==q0)).sum() for q0 in range(3)),(a>b).sum()],dtype=np.int64)
+                # Separate order-statistic implementation at deterministic first/last rows.
+                import statistics
+                for h in sorted(set([0,len(x)-1])):
+                    pp=sorted(v[h].tolist())
+                    low=statistics.median([0.]*k+pp);high=statistics.median(pp+[float("inf")]*k)
+                    assert low==lo[h] and high==hi[h]
+                    checks+=2
+            keys=["opportunities","certificates","wrong_certificates","naive_wrong","naive_wrong_on_abstentions","ref_0","ref_1","ref_2","cert_0","cert_1","cert_2","endpoint_order_violations"]
+            row={"member_index":i,"cohort":cohort,"devices":n,"missing_peers":k,"peer_count":m,"orientation":orient,"complete_times":len(w),"independent_endpoint_checks":checks,**{a:int(b) for a,b in zip(keys,c)}}
+            assert row["endpoint_order_violations"]==0
+            out.append(row)
+    return {"status":"PASS_RECORDED_REFERENCE_ONLY","cohort":cohort,"complete_times":len(w),"results":out}
 def main():
     rd=dl("README.md")
-    # README is public CC BY 4.0 source documentation; preserve exact publisher bytes.
     (OUT/"PUBLISHER_README.md").write_bytes(rd.read_bytes())
-    md=dl("BR-PVGen_metadata.csv");meta=pd.read_csv(md)
-    report["metadata"]={"rows":len(meta),"columns":list(meta.columns),"unique_plant_id":int(meta["id"].nunique()) if "id" in meta else None}
+    meta=pd.read_csv(dl("BR-PVGen_metadata.csv"))
+    assert len(meta)==51 and meta["id"].nunique()==51
+    md_ids=set(meta["id"].astype(int))
     zp=dl("BR-PVGen_inverter.zip")
+    assert report["receipts"]["BR-PVGen_inverter.zip"]["sha256"]=="58ec09c4da8e8d61659bda5dd9db5fe27ebaea7bc547117464e910b7aaf902c6"
+    report["members"]=[];report["results"]=[]
+    report["protocol"]={"calibration":"first 25% of each member's observed nominal time span, t<cutoff; empirical q99 linear quantiles, positive finite nonnegative power only for scale validity; actual calibration includes zeros","test":"t>=cutoff, exact on-hour records, fixed whole-release roster; no fill/clip; all measured targets on complete rows","cohorts":["all_processed","flag_false_positive_document_count_same_scale","flag_false_positive_document_count_strict_scale"],"mask":"cyclic sorted ID order, forward/reverse; one mask per target at k in {1,floor(m/2),ceil(m/2)}; m=n-1","decision":"0 if q<0.1, 1 if q>=0.1 and x>=0.95*q, 2 otherwise; endpoint medians with missing peers 0,+inf","interpretation":"processed recorded reference only, not measured true snapshot, no physical capacity or transaction admission"}
+    ids=[];total_rows=0
+    cols=["datetime","inverter_id","ps_id","total_active_power_w","interpolated_keys_total_active_power_w","document_count_total_active_power_w"]
     with zipfile.ZipFile(zp) as z:
-        cs=[x for x in z.infolist() if not x.is_dir() and x.filename.lower().endswith(".csv")]
-        assert len(cs)>0 and len(cs)<=100
-        assert sum(x.file_size for x in cs)<=6_000_000_000
-        assert len({x.filename for x in cs})==len(cs)
-        report["archive"]={"csv_members":len(cs),"total_entries":len(z.infolist()),"uncompressed_csv_bytes":sum(x.file_size for x in cs)}
-        for i,x in enumerate(sorted(cs,key=lambda q:q.filename)):
-            print("member",i+1,"of",len(cs),flush=True)
-            # Never release source rows; read all member bytes, validating CRC on close.
-            with z.open(x) as f:df=pd.read_csv(f,low_memory=False)
-            cols=list(df.columns)
-            t=pick(cols,{"timestamp","datetime","date","time","datatime","measurementtime","recordedat"})
-            d=pick(cols,{"inverterid","inverter","deviceid"})
-            p=pick(cols,{"activepower","activepowerkw","activepowerw","activepowermw","acpower","acpowerkw","poweractive","potenciaativa"})
-            flags=pick(cols,{"interpolatedkeys","interpolationflags","interpolated","isinterpolated"})
-            # Anonymized publisher member names not needed for output; use hash and ordinal.
-            r={"member_index":i+1,"member_name_sha256":hashlib.sha256(x.filename.encode()).hexdigest(),"crc32":format(x.CRC,"08x"),"size":x.file_size,"rows":len(df),"columns":cols,"timestamp_column":t,"device_column":d,"power_column_candidate":p,"interpolation_column":flags}
-            report["members"].append(r)
-            if flags:
-                s=df[flags].fillna("").astype(str).str.strip()
-                r["interpolation_raw_categories_top20"]={str(k)[:120]:int(v) for k,v in s.value_counts().head(20).items()}
-                r["interpolation_nonempty_nontrivial"]=int((~s.str.lower().isin(["","[]","{}","null","none","nan","false","0"])).sum())
-            if not t or not d:continue
-            tt=pd.to_datetime(df[t],errors="coerce",utc=True)
-            dev=df[d]
-            valid=tt.notna()&dev.notna()
-            key=pd.DataFrame({"t":tt[valid],"d":dev[valid]})
-            dup=key.duplicated(["t","d"],keep=False)
-            r.update({"invalid_key_rows":int((~valid).sum()),"distinct_devices":int(key.d.nunique()),"distinct_timestamps":int(key.t.nunique()),"duplicate_involved_key_rows":int(dup.sum()),"start":key.t.min().isoformat() if len(key) else None,"end":key.t.max().isoformat() if len(key) else None})
-            n=int(key.d.nunique())
-            v=key.loc[~dup]
-            r["complete_key_times"]=int((v.groupby("t").d.nunique()==n).sum())
-            r["observed_device_count_per_time"]={str(k):int(v) for k,v in v.groupby("t").d.nunique().value_counts().sort_index().items()}
-            if not p:continue
-            power=pd.to_numeric(df[p],errors="coerce").to_numpy(dtype=float)
-            finite=np.isfinite(power)
-            nonnegative=finite&(power>=0)
-            r["power_finite"]=int(finite.sum());r["power_negative"]=int((finite&(power<0)).sum());r["power_zero"]=int((finite&(power==0)).sum())
-            good=key.loc[~dup & pd.Series(nonnegative[key.index],index=key.index)]
-            r["complete_finite_nonnegative_times"]=int((good.groupby("t").d.nunique()==n).sum())
-            del df
-    report["status"]="PASS_ARCHIVE_IDENTITY_AND_STRUCTURE"
-    report["totals"]={"csv_rows":sum(x["rows"] for x in report["members"]),"members_with_key_schema":sum(bool(x.get("timestamp_column") and x.get("device_column")) for x in report["members"]),"members_with_candidate_power":sum(bool(x.get("power_column_candidate")) for x in report["members"]),"device_count_histogram":{str(k):int(v) for k,v in pd.Series([x.get("distinct_devices") for x in report["members"]]).value_counts().sort_index().items()}}
+        cs=sorted([x for x in z.infolist() if not x.is_dir() and x.filename.lower().endswith(".csv")],key=lambda q:q.filename)
+        assert len(cs)==51 and len(set(x.filename for x in cs))==51
+        for i,member in enumerate(cs,1):
+            print("member",i,flush=True)
+            with z.open(member) as f:df=pd.read_csv(f,usecols=cols,low_memory=False)
+            total_rows+=len(df)
+            tt=pd.to_datetime(df["datetime"],errors="coerce",utc=True)
+            dev=df["inverter_id"];ps=df["ps_id"].astype(str)
+            assert tt.notna().all() and dev.notna().all() and ps.nunique()==1
+            assert not pd.DataFrame({"t":tt,"d":dev}).duplicated().any()
+            plant=str(ps.iloc[0]);pm=re.fullmatch(r"PS_(\d+)",plant,re.I);fm=re.search(r"plant_(\d+)_inverter\.csv$",member.filename,re.I)
+            plantnum=int(pm.group(1)) if pm else None
+            # Explicit documented crosswalk. Hold any member not matching.
+            mapping=bool(pm and fm and plantnum==int(fm.group(1)) and plantnum in md_ids)
+            ids.append(plantnum)
+            p=pd.to_numeric(df["total_active_power_w"],errors="coerce").to_numpy(dtype=float)
+            f=df["interpolated_keys_total_active_power_w"].fillna("").astype(str).str.strip().str.lower()
+            dc=pd.to_numeric(df["document_count_total_active_power_w"],errors="coerce").to_numpy(dtype=float)
+            flag_false=f.isin(["false","0","0.0"]).to_numpy();flag_true=f.isin(["true","1","1.0"]).to_numpy()
+            finite=np.isfinite(p);good=finite&(p>=0);validdoc=np.isfinite(dc)&(dc>0)&(dc==np.floor(dc))
+            strict=good&flag_false&validdoc
+            # Complete nominal record matrix; all-release roster intentionally fixed.
+            a=pd.DataFrame({"t":tt,"d":dev,"p":np.where(good,p,np.nan),"s":np.where(strict,p,np.nan)})
+            mat=a.pivot(index="t",columns="d",values="p").sort_index().sort_index(axis=1)
+            smat=a.pivot(index="t",columns="d",values="s").reindex(index=mat.index,columns=mat.columns)
+            n=len(mat.columns);assert n>=4
+            cutoff=mat.index.min()+(mat.index.max()-mat.index.min())/4
+            cal=mat.index<cutoff;te=(~cal)&(mat.index.minute==0)&(mat.index.second==0)&(mat.index.microsecond==0)
+            cp=mat.to_numpy();sp=smat.to_numpy()
+            # q99 on available per-channel calibration observations, not physical capacities.
+            scales=np.nanquantile(cp[cal],.99,axis=0,method="linear") if cal.any() else np.full(n,np.nan)
+            strict_scales=np.nanquantile(sp[cal],.99,axis=0,method="linear") if cal.any() else np.full(n,np.nan)
+            w=cp[te];sw=sp[te];w=w[np.isfinite(w).all(axis=1)];sw=sw[np.isfinite(sw).all(axis=1)]
+            rec={"member_index":i,"member_name_sha256":hashlib.sha256(member.filename.encode()).hexdigest(),"crc32":format(member.CRC,"08x"),"rows":len(df),"devices":n,"plant_metadata_crosswalk_match":mapping,"finite_power":int(finite.sum()),"negative_power":int((finite&(p<0)).sum()),"nonnegative_power":int(good.sum()),"zero_power":int((finite&(p==0)).sum()),"flag_categories":counts(f),"flag_true":int(flag_true.sum()),"flag_false":int(flag_false.sum()),"flag_unknown":int((~(flag_false|flag_true)).sum()),"positive_integer_document_count":int(validdoc.sum()),"strict_eligible_rows":int(strict.sum()),"observed_times":len(mat),"complete_nonnegative_times":int(np.isfinite(cp).all(axis=1).sum()),"complete_strict_times":int(np.isfinite(sp).all(axis=1).sum()),"calibration_times":int(cal.sum()),"cutoff_utc":cutoff.isoformat(),"candidate_test_hourly_times":int(te.sum()),"complete_test_times":len(w),"strict_complete_test_times":len(sw),"finite_positive_calibration_scales":int((np.isfinite(scales)&(scales>0)).sum()),"finite_positive_strict_scales":int((np.isfinite(strict_scales)&(strict_scales>0)).sum()),"cohort_status":[]}
+            report["members"].append(rec)
+            if not mapping:
+                rec["cohort_status"].append({"status":"HOLD_PLANT_CROSSWALK"});continue
+            for cohort,ww,ss in [("all_processed",w,scales),("flag_false_positive_document_count_same_scale",sw,scales),("flag_false_positive_document_count_strict_scale",sw,strict_scales)]:
+                t=test_cohort(ww,ss,n,cohort,i)
+                rec["cohort_status"].append({k:v for k,v in t.items() if k!="results"})
+                report["results"].extend(t["results"])
+            del df,mat,smat,a,cp,sp,w,sw
+    assert total_rows==14400480 and len(set(ids))==51 and set(ids)==md_ids
+    report["status"]="PASS_RECORDED_REFERENCE_ONLY"
+    report["totals"]={"rows":total_rows,"plants":len(ids),"device_plant_keys":sum(x["devices"] for x in report["members"]),"complete_nonnegative_times":sum(x["complete_nonnegative_times"] for x in report["members"]),"complete_strict_times":sum(x["complete_strict_times"] for x in report["members"]),"all_plant_crosswalks":all(x["plant_metadata_crosswalk_match"] for x in report["members"]),"result_rows":len(report["results"])}
 try:main()
 except Exception as e:
     report["error_type"]=type(e).__name__;report["error"]=str(e)[:200] if isinstance(e,(ValueError,AssertionError,KeyError)) else "retrieval/parse failure"
