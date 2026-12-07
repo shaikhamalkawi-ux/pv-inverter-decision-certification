@@ -69,7 +69,11 @@ def main():
     (OUT/"PUBLISHER_README.md").write_bytes(rd.read_bytes())
     meta=pd.read_csv(dl("BR-PVGen_metadata.csv"))
     assert len(meta)==51 and meta["id"].nunique()==51
-    md_ids=set(meta["id"].astype(int))
+    md_raw=meta["id"].astype(str).str.strip()
+    md_parsed=[re.fullmatch(r"PS_(\d+)",s,re.I) for s in md_raw]
+    assert all(md_parsed), "Unrecognized publisher metadata plant IDs"
+    md_ids={int(m.group(1)) for m in md_parsed}
+    assert len(md_ids)==51
     zp=dl("BR-PVGen_inverter.zip")
     assert report["receipts"]["BR-PVGen_inverter.zip"]["sha256"]=="58ec09c4da8e8d61659bda5dd9db5fe27ebaea7bc547117464e910b7aaf902c6"
     report["members"]=[];report["results"]=[]
