@@ -1,0 +1,25 @@
+name: L5 independent published-record replay
+on:
+  push:
+    branches: [research/field-source-gate-f1]
+    paths: ['field_gate/independent_recorded_replay.py']
+permissions:
+  contents: read
+jobs:
+  independent-replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install numpy==2.2.6 pyarrow==20.0.0
+      - run: python field_gate/independent_recorded_replay.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: L5-independent-recorded-replay
+          path: independent-replay-output/
+          retention-days: 14
+          if-no-files-found: error
