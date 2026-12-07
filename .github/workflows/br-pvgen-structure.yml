@@ -1,0 +1,27 @@
+name: BR-PVGen archive identity and recorded support
+on:
+  push:
+    branches: [research/field-source-gate-f1]
+    paths: ['field_gate/br_pvgen_structure.py']
+permissions:
+  contents: read
+jobs:
+  source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install analysis dependencies
+        run: python -m pip install numpy pandas
+      - name: Pinned source audit
+        run: python field_gate/br_pvgen_structure.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: br-pvgen-structure
+          path: br-pvgen-output/
+          retention-days: 14
+          if-no-files-found: error
