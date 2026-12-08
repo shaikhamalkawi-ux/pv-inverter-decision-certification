@@ -73,6 +73,63 @@ def main():
                     rec["sheets"].append({"sheet":sh.title,"rows":sh.max_row,"columns":sh.max_column,"candidate_header":[str(v)[:100] if isinstance(v,str) and not re.search(r"\d{4}[-/]\d{1,2}[-/]\d{1,2}",v) else None for v in head[:100]]})
                 w.close()
             members.append(rec)
+        # Inspect only non-identifying metadata and channel availability, not raw samples.
+        def read_text(p):
+            b=p.read_bytes()
+            for enc in ("utf-8-sig","cp1252"):
+                try:return b.decode(enc)
+                except UnicodeDecodeError:pass
+            raise ValueError("unknown text encoding")
+        import math,datetime
+        metadata=[];measurements=[];time_sets=[]
+        for p in sorted(dest.rglob("*.csv")):
+            t=read_text(p)
+            if p.name.endswith("_information_TECNALIA.csv"):
+                opts=[]
+                for d in [";",",","\t"]:
+                    rr=list(csv.reader(io.StringIO(t),delimiter=d))
+                    if rr and len(rr[0])>1 and all(len(a)==len(rr[0]) for a in rr):opts.append((len(rr[0]),d,rr))
+                if not opts:
+                    metadata.append({"file":p.name,"status":"HOLD_DELIMITER"});continue
+                _,d,rr=max(opts,key=lambda x:x[0])
+                head=rr[0]
+                # Only explicitly labelled equipment/model/rating/fault/measurement and time descriptors.
+                selected=[j for j,h in enumerate(head) if re.search(r"model|manufactur|nominal|peak|rated|power|fault|defect|degrad|damage|module|measuring equipment|parameter|unit|interval|measurement procedure|timestamp|installation|tilt|azimuth|technology|technology type",h,re.I) and not re.search(r"serial|identifier|latitude|longitude|address|email|contact|customer|owner",h,re.I)]
+                metadata.append({"file":p.name,"delimiter":d,"header":head,"rows":len(rr)-1,"selected_fields":[head[j] for j in selected],"nonidentifying_descriptors":[{head[j]:row[j] for j in selected} for row in rr[1:]]})
+                continue
+            rd=csv.DictReader(io.StringIO(t),delimiter=";");cols=rd.fieldnames
+            if not cols or "Fecha" not in cols:continue
+            clock=[];bad=0;counts=collections.Counter();shapes=collections.Counter()
+            def parse_num(x):
+                try:
+                    a=float(str(x).strip().replace(",","."));return a if math.isfinite(a) else None
+                except (TypeError,ValueError):return None
+            def parse_clock(s):
+                s=str(s).strip()
+                try:return datetime.datetime.fromisoformat(s.replace("Z","+00:00"))
+                except ValueError:pass
+                for form in ("%d/%m/%Y %H:%M:%S","%d/%m/%Y %H:%M","%d-%m-%Y %H:%M:%S","%d-%m-%Y %H:%M"):
+                    try:return datetime.datetime.strptime(s,form)
+                    except ValueError:pass
+                return None
+            wanted=[x for x in cols if x in ("Pmpp (W)","Vmpp(V)","Impp(A)","Pac(W)","Vac(V)","Iac(A)","Front GPOA (W/m²)","Temp. Mod (°C)","GHI (W/m²)","Isc(A)","Voc(A)","FF")]
+            for row in rd:
+                counts["rows"]+=1
+                if None in row:counts["shape_invalid"]+=1;continue
+                ts=parse_clock(row["Fecha"])
+                if ts is None:bad+=1
+                else:clock.append(ts.isoformat())
+                vals={k:parse_num(row[k]) for k in wanted}
+                for k,v in vals.items():
+                    counts["finite:"+k]+=int(v is not None)
+                    counts["negative:"+k]+=int(v is not None and v<0)
+                if all(vals.get(k) is not None for k in ("Pmpp (W)","Front GPOA (W/m²)","Temp. Mod (°C)")):counts["joint_Pmpp_POA_temp"]+=1
+                if all(vals.get(k) is not None for k in ("Pmpp (W)","Vmpp(V)","Impp(A)")):counts["joint_Pmpp_Vmpp_Impp"]+=1
+            unique=set(clock);time_sets.append(unique)
+            measurements.append({"file":p.name,"parsed_time_rows":len(clock),"unparsed_time_rows":bad,"duplicate_rows":len(clock)-len(unique),"first_label":min(unique) if unique else None,"last_label":max(unique) if unique else None,"counts":dict(counts)})
+        report["metadata_audit"]=metadata
+        report["measurement_support"]=measurements
+        report["common_nominal_time_labels"]=len(set.intersection(*time_sets)) if time_sets else None
         assert len(members)==sum(not a["folder"] for a in entries)
         report["members"]=members
         report["summary"]={"members":len(members),"unpacked_bytes":sum(x["bytes"] for x in members),"suffix_counts":dict(ext),"archive_test":"PASS"}
