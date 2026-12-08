@@ -1,0 +1,27 @@
+name: TECNALIA public source admission
+on:
+  push:
+    branches: [research/field-source-gate-f1]
+    paths: ['field_gate/tecnalia_source_admission.py']
+permissions:
+  contents: read
+jobs:
+  source-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install openpyxl
+      - name: Ensure archive reader
+        run: command -v 7z || (sudo apt-get update -qq && sudo apt-get install -y p7zip-full)
+      - run: python field_gate/tecnalia_source_admission.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tecnalia-source-admission
+          path: tecnalia-audit-output/
+          retention-days: 14
+          if-no-files-found: error
